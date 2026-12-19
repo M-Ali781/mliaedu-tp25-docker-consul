@@ -1,0 +1,23 @@
+spring:
+  config:
+    activate:
+      on-profile: consul
+  cloud:
+    consul:
+      host: ${CONSUL_HOST:localhost}
+      port: ${CONSUL_PORT:8500}
+      discovery:
+        service-name: SERVICE-CLIENT
+        instance-id: ${spring.application.name}:${server.port}:${random.value}
+        health-check-path: /actuator/health
+    service-registry:
+      auto-registration:
+        enabled: true
+lab:
+  discovery-enabled: true
+  voiture:
+    base-url: ${VOITURE_BASE_URL:http://SERVICE-VOITURE}
+  feign-url: ""
+eureka:
+  client:
+    enabled: false

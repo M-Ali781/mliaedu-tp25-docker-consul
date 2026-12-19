@@ -1,0 +1,174 @@
+name: tp25-docker-consul
+
+# Deux scenarios : --profile eureka (defaut) ou --profile consul
+#   docker compose --profile eureka up -d --build
+#   docker compose --profile consul up -d --build
+
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: etude-mysql
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: etude
+    ports:
+      - "3306:3306"
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-proot"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    volumes:
+      - etude-mysql-data:/var/lib/mysql
+    networks:
+      - etude-network
+
+  discovery:
+    build:
+      context: ./discovery
+    container_name: etude-eureka
+    restart: always
+    ports:
+      - "8761:8761"
+    profiles: ["eureka"]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8761/actuator/health >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+    networks:
+      - etude-network
+
+  consul:
+    image: hashicorp/consul:1.17
+    container_name: etude-consul
+    restart: always
+    command: ["agent", "-dev", "-client=0.0.0.0", "-ui"]
+    ports:
+      - "8500:8500"
+    profiles: ["consul"]
+    healthcheck:
+      test: ["CMD", "consul", "members"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+    networks:
+      - etude-network
+
+  voiture-eureka:
+    build:
+      context: ./service-voiture
+    container_name: etude-voiture-eureka
+    restart: always
+    profiles: ["eureka"]
+    ports:
+      - "8081:8081"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      discovery:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: docker,eureka
+      EUREKA_URL: http://discovery:8761/eureka/
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/etude?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: root
+      SPRING_DATASOURCE_DRIVER_CLASS_NAME: com.mysql.cj.jdbc.Driver
+      LAB_LATENCY_MS: "0"
+    networks:
+      - etude-network
+
+  client-eureka:
+    build:
+      context: ./service-client
+    container_name: etude-client-eureka
+    restart: always
+    profiles: ["eureka"]
+    ports:
+      - "8088:8088"
+    depends_on:
+      voiture-eureka:
+        condition: service_started
+    environment:
+      SPRING_PROFILES_ACTIVE: docker,eureka
+      EUREKA_URL: http://discovery:8761/eureka/
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/etude?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: root
+      SPRING_DATASOURCE_DRIVER_CLASS_NAME: com.mysql.cj.jdbc.Driver
+    networks:
+      - etude-network
+
+  voiture-consul:
+    build:
+      context: ./service-voiture
+    container_name: etude-voiture-consul
+    restart: always
+    profiles: ["consul"]
+    ports:
+      - "8082:8081"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      consul:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: docker,consul
+      CONSUL_HOST: consul
+      SERVER_PORT: 8081
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/etude?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: root
+      SPRING_DATASOURCE_DRIVER_CLASS_NAME: com.mysql.cj.jdbc.Driver
+      LAB_LATENCY_MS: "0"
+    networks:
+      - etude-network
+
+  client-consul:
+    build:
+      context: ./service-client
+    container_name: etude-client-consul
+    restart: always
+    profiles: ["consul"]
+    ports:
+      - "8089:8088"
+    depends_on:
+      voiture-consul:
+        condition: service_started
+    environment:
+      SPRING_PROFILES_ACTIVE: docker,consul
+      CONSUL_HOST: consul
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/etude?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: root
+      SPRING_DATASOURCE_DRIVER_CLASS_NAME: com.mysql.cj.jdbc.Driver
+    networks:
+      - etude-network
+
+  gateway:
+    build: ./gateway
+    ports: ["8888:8888"]
+    profiles: ["consul"]
+    environment:
+      SPRING_CLOUD_CONSUL_HOST: consul
+    depends_on:
+      consul: {condition: service_healthy}
+    networks: [etude-network]
+  phpmyadmin:
+    image: phpmyadmin:5
+    profiles: ["consul"]
+    ports: ["8081:80"]
+    environment:
+      PMA_HOST: mysql
+    depends_on:
+      mysql: {condition: service_healthy}
+    networks: [etude-network]
+
+volumes:
+  etude-mysql-data:
+
+networks:
+  etude-network:
+    driver: bridge

@@ -1,0 +1,21 @@
+spring:
+  config:
+    activate:
+      on-profile: direct
+
+# Mode "URL fixe" (tests unitaires et demarrage sans discovery) :
+# on court-circuite la decouverte, le LoadBalancer et Feign.
+eureka:
+  client:
+    enabled: false
+spring:
+  cloud:
+    consul:
+      enabled: false
+      discovery:
+        enabled: false
+    discovery:
+      enabled: false
+    service-registry:
+      auto-registration:
+        enabled: false

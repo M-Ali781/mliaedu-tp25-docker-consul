@@ -1,0 +1,23 @@
+spring:
+  config:
+    activate:
+      on-profile: eureka
+  cloud:
+    consul:
+      enabled: false
+      discovery:
+        enabled: false
+    service-registry:
+      auto-registration:
+        enabled: true
+lab:
+  discovery-enabled: true
+  voiture:
+    base-url: ${VOITURE_BASE_URL:http://SERVICE-VOITURE}
+  feign-url: ""
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
+  instance:
+    prefer-ip-address: true

@@ -1,0 +1,6 @@
+spring:
+  config:
+    activate:
+      on-profile: docker
+  jpa:
+    database-platform: org.hibernate.dialect.MySQLDialect
